@@ -1,0 +1,132 @@
+# Open Auto Pitch
+
+An automatic pitch correction plugin for voices, in VST3 and CLAP formats (plus Audio Unit on
+macOS), written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plug) and egui.
+
+<img src="docs/screenshots/plugin.png" alt="Open Auto Pitch correcting a sung melody to C major: the heard pitch wavers around the notes and the corrected pitch steps onto them" width="720">
+
+- Pulls a voice onto the notes of a **key and scale**: chromatic, major, minor, harmonic minor,
+  major and minor pentatonic, blues, or a **custom** set of notes. Click a key on the keyboard
+  to add or remove a note.
+- **Speed** from 0 ms, a hard snap for the stepped robotic effect, to 400 ms, a gentle pull that
+  leaves vibrato alone.
+- **Amount** to apply part of the correction, and **Tolerance** to leave the voice alone while
+  it's within a few cents of the note.
+- **Detune** to move every target note by up to a semitone, and a **Reference** for A4 from 415
+  to 466 Hz.
+- Keeps the voice's **formants**, so corrected notes don't sound like a different singer, and a
+  **Formant** knob to move them by up to five semitones on purpose.
+- **Mix** of the corrected voice with the original.
+- A **Range** for low, middle or high voices, which sets the latency (16 to 40 ms). The plugin
+  reports it to the host, which keeps the voice in time with the other tracks.
+- The note being corrected to, how far off the voice is before and after, and a scrolling graph
+  of the last five seconds of the pitch heard and the pitch played over a piano roll of the
+  scale.
+- Mono or stereo. Drag the corner to resize the window. Drag a knob up or down to turn it, hold
+  Shift for fine steps, and double-click to reset it.
+
+## How it works
+
+`src/corrector.rs` measures the pitch 200 times a second with the McLeod Pitch Method
+(`src/pitch.rs`, from Open Pitch to MIDI). `src/tracker.rs` picks the nearest note of the
+scale and glides the correction toward it at the Speed. `src/shifter.rs` shifts the voice with
+pitch-synchronous overlap-add (PSOLA): it cuts the voice into grains two periods long and lays
+them down again at the new period, which changes the pitch without moving the formants.
+Everything is allocated before playback starts, so the audio thread never allocates.
+
+Decisions behind the design, and the alternatives that were turned down, are recorded in
+[`docs/adr/`](docs/adr). Check there before changing how something works. An ADR marked
+`proposed` isn't built on `main` yet.
+
+## Building
+
+```sh
+cargo xtask bundle auto_pitch --release
+```
+
+This writes `target/bundled/AutoPitch.vst3` and `AutoPitch.clap`. On Windows, copy them to
+`C:\Program Files\Common Files\VST3` and `C:\Program Files\Common Files\CLAP`, or use the
+installer below.
+
+Every push to `main` and every pull request is built for Windows, Linux and macOS (universal:
+Apple Silicon and Intel) by `.github/workflows/build.yml`. The bundles are attached to each run
+as artifacts. A pull request that only changes the website or documentation (`site/`, `docs/`,
+`.claude/`, `.github/workflows/pages.yml` or any `.md` file) skips the build steps, so its
+required checks pass at once.
+
+The macOS build also has `AutoPitch.component`, an Audio Unit for Logic, GarageBand and other
+hosts that only load Audio Units. It's the CLAP wrapped with
+[clap-wrapper](https://github.com/free-audio/clap-wrapper), with the CLAP inside it, so it works
+on its own. To build it on a Mac, run `./au/build.sh` after
+`cargo xtask bundle-universal auto_pitch --release`. CI checks it with Apple's `auval`.
+
+The macOS builds aren't signed, so macOS blocks them at first. After copying them to
+`~/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/CLAP` and
+`~/Library/Audio/Plug-Ins/Components`, clear the quarantine flag with
+`xattr -dr com.apple.quarantine` on each bundle.
+
+There's also a standalone app:
+
+```sh
+cargo run --release --bin auto-pitch-standalone -- --input-device ""
+```
+
+An empty `--input-device` lists the available inputs. Pass one of the names to correct it. If
+WASAPI complains about the buffer size, pass `--sample-rate` and `--period-size` to match the
+interface, such as `--sample-rate 44100 --period-size 1024`. The standalone can't report its
+latency, so its output is late by the range's latency.
+
+### Installing on Windows with the wizard
+
+Download `open-auto-pitch-<version>-windows-setup.exe` from the
+[latest release](https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest) and run
+it. It asks for administrator rights, then has a checkbox for each format: VST3 goes to
+`C:\Program Files\Common Files\VST3` and CLAP to `C:\Program Files\Common Files\CLAP`. Run it
+again to update. The installer isn't signed, so SmartScreen may warn about it. Choose
+"More info", then "Run anyway".
+
+To build the installer yourself, install [Inno Setup](https://jrsoftware.org/isinfo.php) 6,
+bundle the plugin, then run `installer/windows/build.ps1`:
+
+```powershell
+cargo xtask bundle auto_pitch --release
+./installer/windows/build.ps1
+```
+
+It writes the installer to `target/installer/`.
+
+## Tests
+
+```sh
+cargo test --lib
+```
+
+The tests run synthetic voices through the plugin's parts. They check that scales pick the
+right notes, that the correction reaches the note at the Speed and respects Amount, Tolerance,
+Detune and Reference, that the shifter moves the pitch to within 5 cents and keeps the level
+within 2 dB and the formant shift keeps the pitch, that a flat voice comes out in tune and a
+slide comes out as steps, and that processing never allocates.
+
+## Releases
+
+To publish a [release](https://github.com/hamelatoire-plugins/open-auto-pitch/releases), add a
+label to the pull request before merging it:
+
+| Label           | Example         |
+| --------------- | --------------- |
+| `release:patch` | 0.1.4 → 0.1.5   |
+| `release:minor` | 0.1.4 → 0.2.0   |
+| `release:major` | 0.1.4 → 1.0.0   |
+
+A merge without one of these labels publishes nothing. The release has the VST3 and CLAP
+bundles for Windows, Linux and macOS attached, the Audio Unit in the macOS zip, and the Windows
+installer. To publish a specific version, push a tag such as `v0.2.0`. See
+[ADR 0008](docs/adr/0008-release-label-on-the-pull-request.md).
+
+After a release, run `/update-website` in Claude Code. The skill in
+`.claude/skills/update-website/` compares the site in `site/` with what the release contains,
+then opens a pull request for whatever is out of date.
+
+## Licence
+
+GPL-3.0-or-later; see `COPYING`.

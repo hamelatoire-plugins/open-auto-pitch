@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Open Auto Pitch: a free pitch correction plugin</title>
+  <meta name="description" content="A free, open-source automatic pitch correction plugin for voices, in VST3 and CLAP formats for Windows, macOS and Linux, and as an Audio Unit on macOS.">
+  <meta property="og:title" content="Open Auto Pitch">
+  <meta property="og:description" content="A free, open-source automatic pitch correction plugin for voices, in VST3 and CLAP formats for Windows, macOS and Linux, and as an Audio Unit on macOS.">
+  <meta property="og:image" content="screenshots/plugin.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="wrap top">
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"></span>Open Auto Pitch</a>
+    <nav>
+      <a class="hub" href="https://hamelatoire-plugins.github.io/">&larr; All plugins</a>
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="https://github.com/hamelatoire-plugins/open-auto-pitch">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="wrap hero">
+      <div>
+        <h1>Open Auto Pitch</h1>
+        <p class="lede">A free pitch correction plugin for your DAW. It pulls a voice onto the
+          notes of a key and scale, from a gentle nudge that keeps every bit of vibrato to the
+          hard, stepped robotic effect, and keeps the singer's own tone while it does.</p>
+        <ul class="tags">
+          <li>VST3</li>
+          <li>CLAP</li>
+          <li>Audio Unit</li>
+          <li>Windows</li>
+          <li>macOS</li>
+          <li>Linux</li>
+          <li>Free and open source (GPL)</li>
+        </ul>
+        <div class="actions">
+          <a class="button primary" href="#download">Download</a>
+          <a class="button" href="https://github.com/hamelatoire-plugins/open-auto-pitch">Source on GitHub</a>
+        </div>
+      </div>
+      <figure class="shot">
+        <img src="screenshots/plugin.png" width="1384" height="901"
+             alt="Open Auto Pitch correcting a sung melody to C major: the heard pitch wavers around the notes and the corrected pitch steps onto them">
+        <figcaption>A melody sung slightly off, pulled onto C major</figcaption>
+      </figure>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <h2>What it does</h2>
+        <p class="sub">Corrects the pitch, and leaves the voice sounding like itself.</p>
+        <div class="grid">
+          <div class="card">
+            <h3>Key and scale</h3>
+            <p>Chromatic, major, minor, harmonic minor, major and minor pentatonic or blues, in
+              any key. Click the keyboard to add or remove notes for a custom scale.</p>
+          </div>
+          <div class="card">
+            <h3>Speed</h3>
+            <p>From 0&nbsp;ms, a hard snap between notes for the robotic effect, to 400&nbsp;ms,
+              a slow pull that leaves vibrato alone.</p>
+          </div>
+          <div class="card">
+            <h3>Amount and tolerance</h3>
+            <p>Apply part of the correction, and leave the voice alone while it's within a few
+              cents of the note, so it keeps its expression.</p>
+          </div>
+          <div class="card">
+            <h3>Formants kept</h3>
+            <p>Corrected notes keep the singer's tone instead of turning into a chipmunk, and a
+              Formant knob moves it by up to five semitones on purpose.</p>
+          </div>
+          <div class="card">
+            <h3>Detune and reference</h3>
+            <p>Move every target note by up to a semitone, and tune A4 anywhere from 415 to
+              466&nbsp;Hz.</p>
+          </div>
+          <div class="card">
+            <h3>See the correction</h3>
+            <p>The note being corrected to, how far off the voice is before and after, and five
+              seconds of the pitch heard and the pitch played over a piano roll.</p>
+          </div>
+          <div class="card">
+            <h3>Low latency, reported</h3>
+            <p>16 to 40&nbsp;ms depending on the voice range, reported to your DAW so the voice
+              stays in time with the other tracks.</p>
+          </div>
+          <div class="card">
+            <h3>Mix</h3>
+            <p>Blend the corrected voice with the original, for a subtle tightening or a doubled
+              effect.</p>
+          </div>
+          <div class="card">
+            <h3>Free, for good</h3>
+            <p>Licensed GPL-3.0-or-later. Read it, build it, change it.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="formats">
+      <div class="wrap">
+        <h2>Formats</h2>
+        <p class="sub">All three formats run the same correction.</p>
+        <div class="grid">
+          <div class="card">
+            <h3>VST3</h3>
+            <p>For most DAWs: Ableton Live, Cubase, Studio One, Reaper, FL Studio, Bitwig and more.</p>
+          </div>
+          <div class="card">
+            <h3>CLAP</h3>
+            <p>For DAWs with CLAP support, such as Bitwig, Reaper and Studio One.</p>
+          </div>
+          <div class="card">
+            <h3>Audio Unit</h3>
+            <p>For Logic Pro and GarageBand on macOS, which only load Audio Units.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="download">
+      <div class="wrap">
+        <h2>Download</h2>
+        <p class="sub">Every download comes from the
+          <a href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest">latest release on GitHub</a>.</p>
+
+        <!--
+          Each link with data-asset points at releases/latest/download/<asset>, so it works with
+          no script. download.js checks the latest release: if there isn't one, the links fall
+          back to the releases page; if there is, links to files it doesn't have are hidden, and
+          links with data-asset-pattern (file names that carry the version) are filled in.
+          A link with data-fallback stays, pointing at the latest release page, when the file
+          isn't found.
+        -->
+        <div class="grid">
+          <div class="card platform">
+            <h3>Windows <small>64-bit</small></h3>
+            <ul class="files">
+              <li>
+                <a data-asset-pattern="-windows-setup\.exe$" data-fallback
+                   href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest">
+                  <strong>Installer</strong><span>Installs the VST3 and CLAP plugins</span></a>
+              </li>
+              <li>
+                <a data-asset="open-auto-pitch-plugins-windows.zip"
+                   href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest/download/open-auto-pitch-plugins-windows.zip">
+                  <strong>VST3 and CLAP</strong><span>open-auto-pitch-plugins-windows.zip</span></a>
+              </li>
+            </ul>
+          </div>
+          <div class="card platform">
+            <h3>macOS <small>Apple Silicon and Intel</small></h3>
+            <ul class="files">
+              <li>
+                <a data-asset="open-auto-pitch-plugins-macos-universal.zip"
+                   href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest/download/open-auto-pitch-plugins-macos-universal.zip">
+                  <strong>VST3, CLAP and Audio Unit</strong><span>open-auto-pitch-plugins-macos-universal.zip</span></a>
+              </li>
+            </ul>
+          </div>
+          <div class="card platform">
+            <h3>Linux <small>x86-64</small></h3>
+            <ul class="files">
+              <li>
+                <a data-asset="open-auto-pitch-plugins-linux.zip"
+                   href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest/download/open-auto-pitch-plugins-linux.zip">
+                  <strong>VST3 and CLAP</strong><span>open-auto-pitch-plugins-linux.zip</span></a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <p class="release-note" id="release-note">Can't find your file? See
+          <a href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases">all releases</a>.</p>
+
+        <div class="install">
+          <h3>Installing the plugins</h3>
+          <p>On Windows, the installer puts the plugins in the right folders for you. Otherwise,
+            unzip and copy the <code>.vst3</code> and <code>.clap</code> bundles into your plugin
+            folders, then rescan plugins in your DAW. On macOS, the Audio Unit
+            (<code>.component</code>) goes in <code>~/Library/Audio/Plug-Ins/Components</code>.</p>
+          <table>
+            <thead>
+              <tr><th>System</th><th>VST3</th><th>CLAP</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Windows</td><td><code>C:\Program Files\Common Files\VST3</code></td><td><code>C:\Program Files\Common Files\CLAP</code></td></tr>
+              <tr><td>macOS</td><td><code>~/Library/Audio/Plug-Ins/VST3</code></td><td><code>~/Library/Audio/Plug-Ins/CLAP</code></td></tr>
+              <tr><td>Linux</td><td><code>~/.vst3</code></td><td><code>~/.clap</code></td></tr>
+            </tbody>
+          </table>
+          <p>The macOS builds aren't signed, so macOS blocks them at first. After copying them,
+            clear the quarantine flag with <code>xattr -dr com.apple.quarantine</code> on each
+            bundle.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      Open Auto Pitch is free software under the
+      <a href="https://github.com/hamelatoire-plugins/open-auto-pitch/blob/main/COPYING">GPL-3.0-or-later</a>.
+      Source, issues and build instructions are on
+      <a href="https://github.com/hamelatoire-plugins/open-auto-pitch">GitHub</a>.
+      It's one of the free <a href="https://hamelatoire-plugins.github.io/">Hamelatoire audio plugins</a>.
+      VST is a trademark of Steinberg Media Technologies GmbH.
+    </div>
+  </footer>
+
+  <script src="download.js" defer></script>
+</body>
+</html>
