@@ -298,7 +298,9 @@ mod tests {
         check(Settings { tolerance_cents: 10.0, ..Settings::default() }, 0.2);
         check(Settings { tolerance_cents: 40.0, ..Settings::default() }, 0.0);
         check(Settings { amount: 0.5, ..Settings::default() }, 0.15);
-        check(Settings { detune_cents: 20.0, ..Settings::default() }, 0.5);
+        // Not 20 cents: that puts the voice exactly halfway between G# and A, a tie that
+        // rounding breaks differently on each platform.
+        check(Settings { detune_cents: 10.0, ..Settings::default() }, 0.4);
         // Against A = 432 Hz, this note is 32 cents higher than against 440 Hz: 2 cents sharp.
         let raise = 12.0 * (440.0f32 / 432.0).log2();
         check(Settings { reference_hz: 432.0, ..Settings::default() }, 0.3 - raise);
