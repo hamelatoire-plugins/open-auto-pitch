@@ -19,6 +19,7 @@ Check changes to the editor in a host or the standalone, since the tests only co
 - `src/tracker.rs`: turns each measured frame into a target and a smoothed correction (ADR 0006).
 - `src/shifter.rs`: the PSOLA pitch shifter (ADR 0003).
 - `src/corrector.rs`: runs the tracker every 5 ms and feeds the shifter (ADR 0005).
+- `src/presets.rs`: the factory presets the editor applies (ADR 0011).
 - `src/lib.rs`: parameters, latency reporting and what the editor reads. `src/editor.rs`: the window.
 
 ## Rules the code depends on
