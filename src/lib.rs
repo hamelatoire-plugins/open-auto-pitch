@@ -1,7 +1,7 @@
 use nice_plug::prelude::*;
 use nice_plug_egui::EguiEditorState;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 pub mod corrector;
 mod editor;
@@ -11,6 +11,7 @@ pub mod presets;
 pub mod scale;
 pub mod shifter;
 pub mod tracker;
+pub mod user_presets;
 
 use corrector::{Corrector, MAX_CHANNELS};
 use scale::{Key, NoteSet, Scale};
@@ -109,6 +110,11 @@ pub struct AutoPitchParams {
     /// parameter, so hosts don't list it.
     #[persist = "advanced_view"]
     pub advanced_view: Arc<AtomicBool>,
+
+    /// The name of the user preset the editor last applied, so its menu can show it while the
+    /// settings still match it. Saved with the project, like `advanced_view` (ADR 0016).
+    #[persist = "user-preset"]
+    pub user_preset: Arc<RwLock<String>>,
 }
 
 fn percent(name: &str, default: f32) -> FloatParam {
@@ -151,6 +157,7 @@ impl Default for AutoPitchParams {
                 .with_unit(" st"),
             mix: percent("Mix", 1.0),
             advanced_view: Arc::new(AtomicBool::new(false)),
+            user_preset: Arc::new(RwLock::new(String::new())),
         }
     }
 }
