@@ -1,4 +1,5 @@
 use crate::notes;
+use crate::presets::{current, PRESETS};
 use crate::scale::{Key, NoteSet, Scale};
 use crate::tracker::Range;
 use crate::{AutoPitchParams, Shared, GRAPH_LENGTH, NO_NOTE};
@@ -105,7 +106,7 @@ impl NiceEguiApp for AutoPitchEditor {
             .min_size(Vec2::new(MIN_SIZE.width, MIN_SIZE.height))
             .show(ui, |ui| {
                 egui::Frame::default().inner_margin(10.0).show(ui, |ui| {
-                    top_bar(ui, setter, params, shared);
+                    top_bar(ui, gui, setter, params, shared);
                     ui.add_space(6.0);
 
                     let full = ui.available_rect_before_wrap();
@@ -140,9 +141,24 @@ fn set<P: Param>(setter: &ParamSetter, param: &P, value: P::Plain) {
     setter.end_set_parameter(param);
 }
 
-fn top_bar(ui: &mut egui::Ui, setter: &ParamSetter, params: &AutoPitchParams, shared: &Shared) {
+fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &AutoPitchParams, shared: &Shared) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("OPEN AUTO PITCH").size(17.0).strong().color(Color32::from_gray(225)));
+        ui.add_space(20.0);
+        ui.label(RichText::new("PRESET").color(LABEL))
+            .on_hover_text("Sets how the voice is corrected. The range, key, scale, reference and mix stay as they are.");
+        let selected = current(params);
+        egui::ComboBox::from_id_salt("preset")
+            .width(150.0)
+            .selected_text(selected.map_or("Custom", |p| p.name))
+            .show_ui(ui, |ui| {
+                for preset in &PRESETS {
+                    let is = selected.is_some_and(|p| p.name == preset.name);
+                    if ui.selectable_label(is, preset.name).on_hover_text(preset.description).clicked() {
+                        preset.apply(params, gui);
+                    }
+                }
+            });
 
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let latency_ms = shared.latency_seconds.load(Ordering::Relaxed) * 1000.0;

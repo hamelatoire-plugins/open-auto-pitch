@@ -17,6 +17,10 @@ macOS), written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plu
 - Keeps the voice's **formants**, so corrected notes don't sound like a different singer, and a
   **Formant** knob to move them by up to five semitones on purpose.
 - **Mix** of the corrected voice with the original.
+- **Factory presets**: Natural, Gentle Nudge, Studio Polish, Slow Glide, Tight Pop, Hard Snap,
+  Deeper Voice, Brighter Voice, Giant Robot and Tiny Robot. They set how the voice is corrected
+  (speed, amount, tolerance, detune and formant) and leave the range, key, scale, reference and
+  mix where they are. The menu shows a preset's name until a knob moves.
 - A **Range** for low, middle or high voices, which sets the latency (16 to 40 ms). The plugin
   reports it to the host, which keeps the voice in time with the other tracks.
 - The note being corrected to, how far off the voice is before and after, and a scrolling graph
@@ -135,7 +139,8 @@ The tests run synthetic voices through the plugin's parts. They check that scale
 right notes, that the correction reaches the note at the Speed and respects Amount, Tolerance,
 Detune and Reference, that the shifter moves the pitch to within 5 cents and keeps the level
 within 2 dB and the formant shift keeps the pitch, that a flat voice comes out in tune and a
-slide comes out as steps, and that processing never allocates.
+slide comes out as steps, that every preset names real parameters in range, is recognised once
+applied and corrects a voice without NaNs, and that processing never allocates.
 
 ## Releases
 

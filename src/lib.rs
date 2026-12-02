@@ -7,6 +7,7 @@ pub mod corrector;
 mod editor;
 pub mod notes;
 pub mod pitch;
+pub mod presets;
 pub mod scale;
 pub mod shifter;
 pub mod tracker;
