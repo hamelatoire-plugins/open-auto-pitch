@@ -21,6 +21,11 @@ macOS), written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plu
   Deeper Voice, Brighter Voice, Giant Robot and Tiny Robot. They set how the voice is corrected
   (speed, amount, tolerance, detune and formant) and leave the range, key, scale, reference and
   mix where they are. The menu shows a preset's name until a knob moves.
+- **User presets**: save the current settings under a name, load them from the same menu as the
+  factory presets, and delete them. Each is a JSON file in `Documents\Hamelatoire\Open Auto Pitch\Presets`
+  on Windows, `~/Documents/Hamelatoire/Open Auto Pitch/Presets` on Linux, or
+  `~/Library/Audio/Presets/Hamelatoire/Open Auto Pitch/Presets` on macOS. Its Folder button opens the
+  folder. See [ADR 0014](docs/adr/0014-user-presets.md).
 - A **Range** for low, middle or high voices, which sets the latency (16 to 40 ms). The plugin
   reports it to the host, which keeps the voice in time with the other tracks.
 - The note being corrected to, how far off the voice is before and after, and a scrolling graph
