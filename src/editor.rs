@@ -98,6 +98,7 @@ impl NiceEguiApp for AutoPitchEditor {
         };
         let setter = &gui.param_setter();
         let (params, shared, state) = (&*self.params, &*self.shared, &mut self.state);
+        let advanced = params.advanced_view.load(Ordering::Relaxed);
 
         ui.ctx().request_repaint();
         let dt = ui.input(|i| i.stable_dt).min(0.1);
@@ -106,7 +107,7 @@ impl NiceEguiApp for AutoPitchEditor {
             .min_size(Vec2::new(MIN_SIZE.width, MIN_SIZE.height))
             .show(ui, |ui| {
                 egui::Frame::default().inner_margin(10.0).show(ui, |ui| {
-                    top_bar(ui, gui, setter, params, shared);
+                    top_bar(ui, gui, setter, params, shared, advanced);
                     ui.add_space(6.0);
 
                     let full = ui.available_rect_before_wrap();
@@ -129,7 +130,7 @@ impl NiceEguiApp for AutoPitchEditor {
                     note_display(ui, note_rect, shared);
                     pitch_graph(ui, graph_rect, params, shared, state, dt);
                     scale_panel(ui, setter, scale_rect, params, shared);
-                    knobs(ui, setter, knobs_rect, params);
+                    knobs(ui, setter, knobs_rect, params, advanced);
                 });
             });
     }
@@ -141,9 +142,25 @@ fn set<P: Param>(setter: &ParamSetter, param: &P, value: P::Plain) {
     setter.end_set_parameter(param);
 }
 
-fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &AutoPitchParams, shared: &Shared) {
+fn top_bar(
+    ui: &mut egui::Ui,
+    gui: &GuiContext,
+    setter: &ParamSetter,
+    params: &AutoPitchParams,
+    shared: &Shared,
+    advanced: bool,
+) {
     ui.horizontal(|ui| {
         ui.label(RichText::new("OPEN AUTO PITCH").size(17.0).strong().color(Color32::from_gray(225)));
+        ui.add_space(20.0);
+        for (text, value, hover) in [
+            ("SIMPLE", false, "The main controls only: speed, amount, tolerance and mix. The hidden ones keep working as set"),
+            ("ADVANCED", true, "Every control: formant, detune, reference and the voice range"),
+        ] {
+            if ui.add_sized([84.0, 22.0], egui::Button::selectable(advanced == value, text)).on_hover_text(hover).clicked() {
+                params.advanced_view.store(value, Ordering::Relaxed);
+            }
+        }
         ui.add_space(20.0);
         ui.label(RichText::new("PRESET").color(LABEL))
             .on_hover_text("Sets how the voice is corrected. The range, key, scale, reference and mix stay as they are.");
@@ -165,19 +182,36 @@ fn top_bar(ui: &mut egui::Ui, gui: &GuiContext, setter: &ParamSetter, params: &A
             ui.label(RichText::new(format!("{latency_ms:.0} ms latency")).color(LABEL))
                 .on_hover_text("Your host delays the other tracks to match. A lower range has more latency.");
             ui.add_space(10.0);
-            let range = params.range.value();
-            // Right to left, so add them in reverse.
-            for option in Range::ALL.into_iter().rev() {
-                let name = Range::variants()[option.to_index()];
-                if ui
-                    .selectable_label(range == option, name)
-                    .on_hover_text(option.describe())
-                    .clicked()
-                {
-                    set(setter, &params.range, option);
+            if advanced {
+                let range = params.range.value();
+                // Right to left, so add them in reverse.
+                for option in Range::ALL.into_iter().rev() {
+                    let name = Range::variants()[option.to_index()];
+                    if ui
+                        .selectable_label(range == option, name)
+                        .on_hover_text(option.describe())
+                        .clicked()
+                    {
+                        set(setter, &params.range, option);
+                    }
+                }
+                ui.label(RichText::new("Range").color(LABEL));
+            } else {
+                // The simple view hides the advanced controls, so it says when one of them is
+                // shaping the sound, and opens the advanced view when clicked.
+                let hidden = params.hidden_changes();
+                if !hidden.is_empty() {
+                    let text = format!("Also set in Advanced: {}", hidden.join(", "));
+                    let label = egui::Label::new(RichText::new(text).size(11.0).color(HEARD)).truncate().sense(Sense::click());
+                    if ui
+                        .add(label)
+                        .on_hover_text("These controls are hidden here but still shape the sound. Click to show them")
+                        .clicked()
+                    {
+                        params.advanced_view.store(true, Ordering::Relaxed);
+                    }
                 }
             }
-            ui.label(RichText::new("Range").color(LABEL));
         });
     });
 }
@@ -437,8 +471,8 @@ fn keyboard(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &AutoPi
     let black_size = Vec2::new(white_width * 0.62, rect.height() * 0.6);
     let mut keys: Vec<(usize, Rect)> = Vec::with_capacity(12);
     let mut white = 0;
-    for pc in 0..12 {
-        if IS_BLACK[pc] {
+    for (pc, &black) in IS_BLACK.iter().enumerate() {
+        if black {
             let x = rect.left() + white as f32 * white_width;
             keys.push((pc, Rect::from_center_size(Pos2::new(x, rect.top() + black_size.y / 2.0), black_size)));
         } else {
@@ -513,17 +547,22 @@ fn toggle_note(setter: &ParamSetter, params: &AutoPitchParams, notes: NoteSet, p
     }
 }
 
-fn knobs(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &AutoPitchParams) {
+/// The knobs of the simple view, and the advanced view's tuning knobs too.
+fn knobs(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &AutoPitchParams, advanced: bool) {
     ui.painter().rect_filled(rect, 6.0, PANEL);
-    let knobs: [(&FloatParam, &str, &str); 7] = [
+    let mut knobs: Vec<(&FloatParam, &str, &str)> = vec![
         (&params.speed, "SPEED", "How long the voice takes to reach the note. 0 ms snaps at once, for the robotic effect"),
         (&params.amount, "AMOUNT", "How much of the correction is applied"),
         (&params.tolerance, "TOLERANCE", "Leaves the voice alone while it's this close to the note, so it keeps its vibrato"),
-        (&params.detune, "DETUNE", "Moves every target note up or down"),
-        (&params.reference, "REFERENCE", "The frequency of A4"),
-        (&params.formant, "FORMANT", "Moves the voice's character up or down without changing its pitch"),
-        (&params.mix, "MIX", "The corrected voice against the original"),
     ];
+    if advanced {
+        knobs.extend([
+            (&params.detune, "DETUNE", "Moves every target note up or down"),
+            (&params.reference, "REFERENCE", "The frequency of A4"),
+            (&params.formant, "FORMANT", "Moves the voice's character up or down without changing its pitch"),
+        ]);
+    }
+    knobs.push((&params.mix, "MIX", "The corrected voice against the original"));
     let cell = rect.width() / knobs.len() as f32;
     for (i, (param, label, hover)) in knobs.into_iter().enumerate() {
         let area = Rect::from_min_size(
