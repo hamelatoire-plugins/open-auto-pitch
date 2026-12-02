@@ -156,7 +156,7 @@ impl PitchDetector {
         while tau <= max_tau {
             let v = nsdf[tau];
             if v > 0.0 {
-                if best.map_or(true, |(_, b)| v > b) {
+                if best.is_none_or(|(_, b)| v > b) {
                     best = Some((tau, v));
                 }
             } else if let Some(key) = best.take() {
