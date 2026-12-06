@@ -172,6 +172,21 @@
             <h3>Linux <small>x86-64</small></h3>
             <ul class="files">
               <li>
+                <a data-asset-pattern="-linux-amd64\.deb$"
+                   href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest">
+                  <strong>Debian and Ubuntu</strong><span>.deb package, installs the VST3 and CLAP plugins system-wide</span></a>
+              </li>
+              <li>
+                <a data-asset-pattern="-linux-x86_64\.rpm$"
+                   href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest">
+                  <strong>Fedora</strong><span>.rpm package, installs the VST3 and CLAP plugins system-wide</span></a>
+              </li>
+              <li>
+                <a data-asset-pattern="-linux-x86_64\.pkg\.tar\.zst$"
+                   href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest">
+                  <strong>Arch</strong><span>.pkg.tar.zst package, installs the VST3 and CLAP plugins system-wide</span></a>
+              </li>
+              <li>
                 <a data-asset="open-auto-pitch-plugins-linux.zip"
                    href="https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest/download/open-auto-pitch-plugins-linux.zip">
                   <strong>VST3 and CLAP</strong><span>open-auto-pitch-plugins-linux.zip</span></a>
@@ -185,7 +200,8 @@
 
         <div class="install">
           <h3>Installing the plugins</h3>
-          <p>On Windows and macOS, the installers put the plugins in the right folders for you. Otherwise,
+          <p>On Windows and macOS, the installers put the plugins in the right folders for you, and on
+            Linux so do the packages. Otherwise,
             unzip and copy the <code>.vst3</code> and <code>.clap</code> bundles into your plugin
             folders, then rescan plugins in your DAW. On macOS, the Audio Unit
             (<code>.component</code>) goes in <code>~/Library/Audio/Plug-Ins/Components</code>.</p>
@@ -196,7 +212,7 @@
             <tbody>
               <tr><td>Windows</td><td><code>C:\Program Files\Common Files\VST3</code></td><td><code>C:\Program Files\Common Files\CLAP</code></td></tr>
               <tr><td>macOS</td><td><code>~/Library/Audio/Plug-Ins/VST3</code></td><td><code>~/Library/Audio/Plug-Ins/CLAP</code></td></tr>
-              <tr><td>Linux</td><td><code>~/.vst3</code></td><td><code>~/.clap</code></td></tr>
+              <tr><td>Linux</td><td><code>/usr/lib/vst3</code> with a package, or <code>~/.vst3</code></td><td><code>/usr/lib/clap</code> with a package, or <code>~/.clap</code></td></tr>
             </tbody>
           </table>
           <p>The macOS zips aren't signed, so macOS blocks them at first. After copying them,
@@ -205,6 +221,15 @@
           <p>The macOS installer isn't signed yet either. On macOS 15 and later, open it once,
             then choose Open Anyway under System Settings → Privacy &amp; Security. On earlier
             versions, Control-click it and choose Open.</p>
+          <p>On Linux, install the package for your distribution with root:
+            <code>sudo apt install ./&lt;file&gt;</code> on Debian and Ubuntu,
+            <code>sudo dnf install ./&lt;file&gt;</code> on Fedora, or
+            <code>sudo pacman -U ./&lt;file&gt;</code> on Arch. The packages put the plugins in
+            <code>/usr/lib/vst3</code> and <code>/usr/lib/clap</code>, where hosts look by default.
+            Without root, copy the bundles from the zip into <code>~/.vst3</code> and
+            <code>~/.clap</code> instead; a host may then list the plugin twice if the package is
+            also installed. Remove a package with <code>sudo apt remove open-auto-pitch</code>,
+            <code>sudo dnf remove open-auto-pitch</code> or <code>sudo pacman -R open-auto-pitch</code>.</p>
         </div>
       </div>
     </section>
