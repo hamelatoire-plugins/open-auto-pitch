@@ -4,6 +4,8 @@ status: accepted (built)
 
 # The voice range sets the frame, and so the latency
 
+> Since ADR 0017 the range still sets the frame, but every range reports the lowest range's latency, about 40 ms, and switching range no longer restarts the shifter.
+
 The pitch detector needs a frame of about 2.5 periods of the lowest note it can find, and the shifter needs every sample of a grain (a period on each side, stretched by the formant shift) to have arrived before it plays the grain. Both are set by the lowest note, so the plugin's latency is one detection frame of the chosen range:
 
 | Range        | Lowest note | Latency at any sample rate |

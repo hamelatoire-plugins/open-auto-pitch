@@ -1,8 +1,10 @@
+use crate::accessibility::key_step;
 use crate::notes;
 use crate::presets::{current, KEPT, PRESETS};
 use crate::user_presets::{Factory, PresetMenu};
 use crate::scale::{Key, NoteSet, Scale};
 use crate::tracker::Range;
+use crate::update_check::{self, Notice, Updates};
 use crate::{AutoPitch, AutoPitchParams, Shared, GRAPH_LENGTH, NO_NOTE};
 use egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Vec2};
 use nice_plug::{context::gui::GuiContext, editor::dpi::LogicalSize, prelude::*};
@@ -18,16 +20,33 @@ const BACKGROUND: Color32 = Color32::from_rgb(18, 22, 28);
 const PANEL: Color32 = Color32::from_rgb(27, 34, 43);
 const GRAPH: Color32 = Color32::from_rgb(13, 17, 23);
 const GRID: Color32 = Color32::from_rgb(44, 53, 66);
-const LABEL: Color32 = Color32::from_rgb(130, 142, 158);
+/// Captions. Passes 4.5:1 on every panel (ADR 0020).
+const LABEL: Color32 = Color32::from_rgb(150, 160, 176);
 const TEXT: Color32 = Color32::from_gray(220);
 const ACCENT: Color32 = Color32::from_rgb(72, 176, 235);
+/// The outline of a control with keyboard focus (ADR 0020).
+const FOCUS: Color32 = Color32::WHITE;
 const HEARD: Color32 = Color32::from_rgb(255, 196, 70);
-const DIM: Color32 = Color32::from_gray(80);
+/// Quieter text: the smallest grey that still passes 4.5:1 on every panel (ADR 0020).
+const DIM: Color32 = Color32::from_gray(136);
+/// The lit rows of the pitch graph, behind the scale's note names.
+const ROW_LIT: Color32 = Color32::from_rgb(30, 38, 48);
+/// The rows of the pitch graph's black keys.
+const ROW_BLACK: Color32 = Color32::from_rgb(10, 13, 18);
+/// The keys of the scale keyboard. Lit and unlit keys differ by 3:1 or more in lightness, not
+/// only in colour, and their letters pass 4.5:1 (ADR 0020).
+const KEY_WHITE_LIT: Color32 = Color32::from_rgb(175, 225, 250);
+const KEY_WHITE: Color32 = Color32::from_gray(120);
+const KEY_BLACK_LIT: Color32 = Color32::from_rgb(40, 120, 175);
+const KEY_BLACK: Color32 = Color32::from_gray(22);
 
 /// How many semitones the pitch graph shows above and below its centre.
 const GRAPH_HALF_SPAN: f32 = 7.0;
 /// How far off the note the deviation meter reaches, in cents.
 const METER_CENTS: f32 = 50.0;
+
+/// The update menu's width: room for "New version" and the arrow.
+const UPDATE_MENU_WIDTH: f32 = 96.0;
 
 const WINDOW_SIZE: LogicalSize<f32> = LogicalSize::new(920.0, 600.0);
 const MIN_SIZE: LogicalSize<f32> = LogicalSize::new(820.0, 560.0);
@@ -62,6 +81,7 @@ pub fn create(
             shared,
             gui: None,
             state: State { graph_centre: 60.0 },
+            updates: Updates::new(),
         },
     )
 }
@@ -72,8 +92,10 @@ pub struct AutoPitchEditor {
     /// Only set while the window is open.
     gui: Option<GuiContext>,
     state: State,
-    /// The preset menu, with the user presets (ADR 0016).
+    /// The preset menu, with the user presets (ADR 0014).
     presets: PresetMenu,
+    /// The opt-in update check and its notice (ADR 0016).
+    updates: Updates,
 }
 
 impl NiceEguiApp for AutoPitchEditor {
@@ -90,6 +112,7 @@ impl NiceEguiApp for AutoPitchEditor {
         ctx.set_global_style(style);
         self.gui = Some(gui);
         self.presets.refresh();
+        self.updates.start();
         Ok(())
     }
 
@@ -135,6 +158,10 @@ impl NiceEguiApp for AutoPitchEditor {
                     note_display(ui, note_rect, shared);
                     pitch_graph(ui, graph_rect, params, shared, state, dt);
                     scale_panel(ui, setter, scale_rect, params, shared);
+                    // In the scale panel's free corner: the top bar is full (ADR 0016).
+                    let corner = Rect::from_min_max(scale_rect.max - Vec2::new(UPDATE_MENU_WIDTH + 24.0, 34.0), scale_rect.max - Vec2::splat(10.0));
+                    let layout = egui::Layout::right_to_left(egui::Align::Max);
+                    update_menu(&mut ui.new_child(egui::UiBuilder::new().max_rect(corner).layout(layout)), &mut self.updates);
                     knobs(ui, setter, knobs_rect, params, advanced);
                 });
             });
@@ -179,7 +206,7 @@ fn top_bar(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let latency_ms = shared.latency_seconds.load(Ordering::Relaxed) * 1000.0;
             ui.label(RichText::new(format!("{latency_ms:.0} ms latency")).color(LABEL))
-                .on_hover_text("Your host delays the other tracks to match. A lower range has more latency.");
+                .on_hover_text("Your host delays the other tracks to match. The same for every range.");
             ui.add_space(10.0);
             if advanced {
                 let range = params.range.value();
@@ -212,6 +239,37 @@ fn top_bar(
                 }
             }
         });
+    });
+}
+
+/// The update menu (ADR 0016): the notice when a newer release is out, and the opt-in setting.
+/// The text says exactly what is sent. Nothing is downloaded or installed.
+fn update_menu(ui: &mut egui::Ui, updates: &mut Updates) {
+    let notice: Option<Notice> = updates.visible();
+    // A new release lights the menu's text, so the notice doesn't look like the idle menu.
+    let label = match &notice {
+        Some(_) => RichText::new("New version").color(HEARD).strong(),
+        None => RichText::new("Updates"),
+    };
+    egui::ComboBox::from_id_salt("update-menu").width(UPDATE_MENU_WIDTH).selected_text(label).show_ui(ui, |ui| {
+        if let Some(n) = &notice {
+            ui.label(format!("{} is out.", n.tag));
+            if ui.button("Open release page").clicked() {
+                update_check::open_release_page(&n.url);
+            }
+            if ui.button("Skip this version").clicked() {
+                updates.skip(&n.tag);
+            }
+            if ui.button("Dismiss").clicked() {
+                updates.dismiss();
+            }
+            ui.separator();
+        }
+        let mut on = updates.state.enabled;
+        if ui.checkbox(&mut on, "Check for updates").changed() {
+            updates.set_enabled(on);
+        }
+        ui.label(RichText::new("Off by default. When on, at most once a day, it asks GitHub for the latest release. Sent: your IP address and this plugin's version. Nothing is downloaded or installed.").small());
     });
 }
 
@@ -357,9 +415,9 @@ fn pitch_graph(
         let fill = if note == target {
             ACCENT.gamma_multiply(0.18)
         } else if notes.contains(note) {
-            Color32::from_rgb(30, 38, 48)
+            ROW_LIT
         } else if IS_BLACK[pc] {
-            Color32::from_rgb(10, 13, 18)
+            ROW_BLACK
         } else {
             GRAPH
         };
@@ -491,23 +549,51 @@ fn keyboard(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &AutoPi
             .find(|(_, r)| r.contains(pos))
             .map(|(pc, _)| *pc)
     };
-    let response = ui.interact(rect, ui.scope_id().with("keyboard"), Sense::click());
+    let id = ui.scope_id().with("keyboard");
+    let response = ui.interact(rect, id, Sense::click());
+    // From the keyboard (ADR 0020): with focus, the arrows move a cursor over the keys and Space
+    // or Enter switches the note under it.
+    let cursor = ui.data(|d| d.get_temp::<usize>(id)).unwrap_or(0);
+    let cursor = if response.has_focus() {
+        keep_arrows(ui, response.id);
+        let step = ui.input(|i| {
+            i.key_pressed(egui::Key::ArrowRight) as i32 + i.key_pressed(egui::Key::ArrowUp) as i32
+                - i.key_pressed(egui::Key::ArrowLeft) as i32
+                - i.key_pressed(egui::Key::ArrowDown) as i32
+        });
+        let moved = (cursor as i32 + step).rem_euclid(12) as usize;
+        ui.data_mut(|d| d.insert_temp(id, moved));
+        Some(moved)
+    } else {
+        None
+    };
     let hovered = response.hover_pos().and_then(hit);
     if response.clicked() {
-        if let Some(pc) = response.interact_pointer_pos().and_then(hit) {
+        // A click from the keyboard has no pointer position: it switches the cursor's note.
+        let pc = match response.interact_pointer_pos() {
+            Some(pos) => hit(pos),
+            None => cursor,
+        };
+        if let Some(pc) = pc {
             toggle_note(setter, params, notes, pc);
         }
     }
+    let focused_key = cursor.unwrap_or(0);
+    let on = notes.0 >> focused_key & 1 == 1;
+    response.widget_info(|| {
+        let state = if on { "in the scale" } else { "not in the scale" };
+        egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Scale keyboard: {}, {state}", notes::note_letter(focused_key as i32)))
+    });
 
     let painter = ui.painter();
     let draw = |pc: usize, key: Rect| {
         let lit = notes.0 >> pc & 1 == 1;
         let black = IS_BLACK[pc];
         let mut fill = match (lit, black) {
-            (true, false) => Color32::from_rgb(150, 210, 245),
-            (true, true) => Color32::from_rgb(40, 120, 175),
-            (false, false) => Color32::from_gray(120),
-            (false, true) => Color32::from_gray(22),
+            (true, false) => KEY_WHITE_LIT,
+            (true, true) => KEY_BLACK_LIT,
+            (false, false) => KEY_WHITE,
+            (false, true) => KEY_BLACK,
         };
         if hovered == Some(pc) {
             fill = fill.gamma_multiply(1.15);
@@ -517,7 +603,14 @@ fn keyboard(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &AutoPi
         if target != NO_NOTE && target.rem_euclid(12) as usize == pc {
             painter.rect_stroke(key.shrink(1.5), 3.0, Stroke::new(3.0, Color32::WHITE), StrokeKind::Inside);
         }
-        let label_color = if black { Color32::from_gray(200) } else { Color32::from_gray(30) };
+        if cursor == Some(pc) {
+            painter.rect_stroke(key.shrink(4.0), 2.0, Stroke::new(2.0, FOCUS), StrokeKind::Inside);
+        }
+        let label_color = match (lit, black) {
+            (_, false) => Color32::BLACK,
+            (true, true) => Color32::WHITE,
+            (false, true) => Color32::from_gray(200),
+        };
         let bottom = Pos2::new(key.center().x, key.bottom() - 8.0);
         if root == Some(pc) {
             painter.circle_filled(bottom - Vec2::new(0.0, 18.0), 3.5, if black { Color32::WHITE } else { BACKGROUND });
@@ -572,6 +665,12 @@ fn knobs(ui: &mut egui::Ui, setter: &ParamSetter, rect: Rect, params: &AutoPitch
     }
 }
 
+/// Keeps the arrow keys on the focused control, so they change it instead of moving focus.
+fn keep_arrows(ui: &egui::Ui, id: egui::Id) {
+    let filter = egui::EventFilter { horizontal_arrows: true, vertical_arrows: true, ..Default::default() };
+    ui.memory_mut(|m| m.set_focus_lock_filter(id, filter));
+}
+
 /// A knob with its name and value under it. Drag up and down to turn it (hold Shift for fine
 /// steps), double-click to reset it.
 fn knob(ui: &mut egui::Ui, setter: &ParamSetter, param: &FloatParam, label: &str, hover: &str, area: Rect) {
@@ -579,6 +678,7 @@ fn knob(ui: &mut egui::Ui, setter: &ParamSetter, param: &FloatParam, label: &str
     let knob_rect = Rect::from_center_size(Pos2::new(area.center().x, area.top() + size / 2.0), Vec2::splat(size));
     let id = ui.scope_id().with(label);
     let response = ui.interact(knob_rect, id, Sense::click_and_drag()).on_hover_text(hover);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Slider, true, format!("{label}: {param}")));
 
     if response.double_clicked() {
         set(setter, param, param.default_plain_value());
@@ -600,6 +700,16 @@ fn knob(ui: &mut egui::Ui, setter: &ParamSetter, param: &FloatParam, label: &str
     if response.drag_stopped() {
         setter.end_set_parameter(param);
     }
+    // With focus, the arrow keys and Page Up and Down turn the knob (ADR 0020).
+    if response.has_focus() {
+        keep_arrows(ui, response.id);
+        let step = key_step(ui);
+        if step != 0.0 {
+            setter.begin_set_parameter(param);
+            setter.set_parameter_normalized(param, (param.unmodulated_normalized_value() + step).clamp(0.0, 1.0));
+            setter.end_set_parameter(param);
+        }
+    }
 
     let painter = ui.painter();
     let centre = knob_rect.center();
@@ -618,6 +728,9 @@ fn knob(ui: &mut egui::Ui, setter: &ParamSetter, param: &FloatParam, label: &str
     painter.add(Shape::line(arc(origin.min(value), origin.max(value)), Stroke::new(4.0, ACCENT)));
     let hovered = response.hovered() || response.dragged();
     painter.circle_filled(centre, radius - 6.0, Color32::from_gray(if hovered { 70 } else { 55 }));
+    if response.has_focus() {
+        painter.circle_stroke(centre, radius + 4.0, Stroke::new(2.0, FOCUS));
+    }
     let angle = start + sweep * value;
     painter.line_segment(
         [centre + Vec2::angled(angle) * (radius - 14.0), centre + Vec2::angled(angle) * (radius - 7.0)],
@@ -638,4 +751,102 @@ fn knob(ui: &mut egui::Ui, setter: &ParamSetter, param: &FloatParam, label: &str
         FontId::proportional(12.0),
         LABEL,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    //! The palette's contrast and colour-vision checks (ADR 0020), on the real constants.
+    use super::*;
+    use crate::accessibility::{contrast, delta_e, linear, simulate, smallest_grey_for};
+
+    fn rgb(c: Color32) -> [u8; 3] {
+        [c.r(), c.g(), c.b()]
+    }
+
+    /// Every background text is drawn on.
+    fn panels() -> [[u8; 3]; 5] {
+        [rgb(BACKGROUND), rgb(PANEL), rgb(GRAPH), rgb(ROW_LIT), rgb(ROW_BLACK)]
+    }
+
+    #[test]
+    fn text_passes_aa_on_every_panel() {
+        for (name, colour) in [("TEXT", TEXT), ("LABEL", LABEL), ("DIM", DIM), ("ACCENT", ACCENT), ("HEARD", HEARD)] {
+            for bg in panels() {
+                // The graph's lit rows name their notes in TEXT, never in DIM.
+                if colour == DIM && bg == rgb(ROW_LIT) {
+                    continue;
+                }
+                let ratio = contrast(rgb(colour), bg);
+                assert!(ratio >= 4.5, "{name} on {bg:?} is {ratio:.2}");
+            }
+        }
+    }
+
+    #[test]
+    fn dim_is_the_smallest_grey_that_passes_aa() {
+        // Every panel DIM is drawn on: all but the graph's lit rows.
+        let backgrounds = [rgb(BACKGROUND), rgb(PANEL), rgb(GRAPH), rgb(ROW_BLACK)];
+        assert_eq!(smallest_grey_for(4.5, &backgrounds), Some(DIM.r()));
+    }
+
+    /// Which of two side-by-side controls has focus after an arrow press on the first.
+    fn focus_after_arrow(keep: bool) -> bool {
+        let ctx = egui::Context::default();
+        let first = egui::Id::unique("first");
+        let press = egui::Event::Key {
+            key: egui::Key::ArrowRight,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        for events in [vec![], vec![], vec![press], vec![]] {
+            let input = egui::RawInput { events, ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.interact(Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::splat(20.0)), first, Sense::click());
+                ui.interact(Rect::from_min_size(Pos2::new(50.0, 10.0), Vec2::splat(20.0)), egui::Id::unique("second"), Sense::click());
+                if ui.memory(|m| m.focused().is_none()) {
+                    ui.memory_mut(|m| m.request_focus(first));
+                }
+                if keep && ui.memory(|m| m.has_focus(first)) {
+                    keep_arrows(ui, first);
+                }
+            });
+            // Nothing draws these, so the font texture changes are dropped on purpose.
+            output.textures_delta.clear();
+        }
+        ctx.memory(|m| m.has_focus(first))
+    }
+
+    #[test]
+    fn arrows_stay_on_a_control_that_keeps_them() {
+        assert!(!focus_after_arrow(false), "egui no longer moves focus with arrows");
+        assert!(focus_after_arrow(true));
+    }
+
+    #[test]
+    fn the_scale_keys_letters_pass_aa() {
+        assert!(contrast([0, 0, 0], rgb(KEY_WHITE_LIT)) >= 4.5);
+        assert!(contrast([0, 0, 0], rgb(KEY_WHITE)) >= 4.5);
+        assert!(contrast([255, 255, 255], rgb(KEY_BLACK_LIT)) >= 4.5);
+        assert!(contrast([200, 200, 200], rgb(KEY_BLACK)) >= 4.5);
+    }
+
+    #[test]
+    fn lit_keys_differ_from_unlit_ones_by_lightness() {
+        // So a note in the scale shows without telling colours apart (WCAG 1.4.11, 3:1).
+        assert!(contrast(rgb(KEY_WHITE_LIT), rgb(KEY_WHITE)) >= 3.0);
+        assert!(contrast(rgb(KEY_BLACK_LIT), rgb(KEY_BLACK)) >= 3.0);
+    }
+
+    #[test]
+    fn heard_and_corrected_stay_apart_under_every_colour_vision() {
+        // The graph's two lines and the meter's two bars are amber and blue. Each also has its
+        // own label (IN and OUT, and the legend), but the colours should still part.
+        for kind in ["protan", "deutan", "tritan"] {
+            let d = delta_e(simulate(rgb(HEARD), kind), simulate(rgb(ACCENT), kind));
+            assert!(d > 20.0, "{kind}: {d:.1}");
+        }
+        assert!(delta_e(linear(rgb(HEARD)), linear(rgb(ACCENT))) > 20.0);
+    }
 }

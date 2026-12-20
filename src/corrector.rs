@@ -24,7 +24,9 @@ pub struct Corrector {
 impl Corrector {
     pub fn new(sample_rate: f32, range: Range) -> Self {
         let tracker = Tracker::new(sample_rate);
-        let max_frame = Range::ALL.map(|r| tracker.frame_size(r)).into_iter().max().unwrap_or(0);
+        let max_frame = Self::max_frame(&tracker);
+        // The latency is the longest range's frame whatever the range, so a range change never
+        // changes the latency the host was told in `activate` (ADR 0017).
         let shifter = Shifter::new(MAX_CHANNELS, max_frame, tracker.unpitched_period());
         let mono_size = max_frame.next_power_of_two();
         let mut corrector = Self {
@@ -38,16 +40,16 @@ impl Corrector {
             reading: None,
             tracker,
         };
-        corrector.set_range(range);
+        corrector.reset();
         corrector
     }
 
-    /// The latency of a range in samples: one frame, which also covers the longest grain
-    /// (ADR 0004).
-    pub fn latency_for(&self, range: Range) -> usize {
-        self.tracker.frame_size(range)
+    fn max_frame(tracker: &Tracker) -> usize {
+        Range::ALL.map(|r| tracker.frame_size(r)).into_iter().max().unwrap_or(0)
     }
 
+    /// The latency in samples: one frame of the lowest range, which covers the longest grain of
+    /// every range (ADR 0004). It's the same for every range (ADR 0017).
     pub fn latency(&self) -> usize {
         self.shifter.latency()
     }
@@ -56,11 +58,10 @@ impl Corrector {
         self.range
     }
 
-    /// Switches the voice range, which changes the latency and starts again from silence.
+    /// Switches the voice range: the frame the pitch is measured on. The latency stays as it is
+    /// (ADR 0017), so the voice carries on without a gap.
     pub fn set_range(&mut self, range: Range) {
         self.range = range;
-        self.shifter.set_latency(self.latency_for(range));
-        self.reset();
     }
 
     pub fn reset(&mut self) {

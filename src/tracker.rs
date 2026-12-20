@@ -24,7 +24,8 @@ const MAX_SHIFT: f32 = 7.0;
 /// The grain length when there's no pitch, in seconds. Short enough to keep consonants crisp.
 pub const UNPITCHED_PERIOD_SECONDS: f32 = 0.006;
 
-/// The voice's range. Its lowest note sets the frame, and so the latency (ADR 0004).
+/// The voice's range. Its lowest note sets the frame the pitch is measured on. The lowest
+/// range's frame sets the latency for all of them (ADR 0004, ADR 0017).
 #[derive(Enum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Range {
     #[id = "low"]
