@@ -3,14 +3,18 @@ use nice_plug_egui::EguiEditorState;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock};
 
+pub mod accessibility;
 pub mod corrector;
 mod editor;
+#[cfg(test)]
+mod host_tests;
 pub mod notes;
 pub mod pitch;
 pub mod presets;
 pub mod scale;
 pub mod shifter;
 pub mod tracker;
+pub mod update_check;
 pub mod user_presets;
 
 use corrector::{Corrector, MAX_CHANNELS};
@@ -30,7 +34,7 @@ pub struct Shared {
     pub target: AtomicI32,
     /// The correction applied, in semitones.
     pub shift: AtomicF32,
-    /// The latency of the chosen range, in seconds.
+    /// The latency, in seconds. The same for every range (ADR 0017).
     pub latency_seconds: AtomicF32,
     /// The pitch heard and the pitch played for each analysis, as MIDI notes or NaN, in a ring
     /// that `graph_head` points one past the end of.
@@ -72,7 +76,7 @@ pub struct CustomNote {
 
 #[derive(Params)]
 pub struct AutoPitchParams {
-    /// The voice's range, which sets the latency.
+    /// The voice's range: the lowest note listened for.
     #[id = "range"]
     pub range: EnumParam<Range>,
 
@@ -112,7 +116,7 @@ pub struct AutoPitchParams {
     pub advanced_view: Arc<AtomicBool>,
 
     /// The name of the user preset the editor last applied, so its menu can show it while the
-    /// settings still match it. Saved with the project, like `advanced_view` (ADR 0016).
+    /// settings still match it. Saved with the project, like `advanced_view` (ADR 0014).
     #[persist = "user-preset"]
     pub user_preset: Arc<RwLock<String>>,
 }
@@ -269,6 +273,8 @@ impl Plugin for AutoPitch {
     ) -> bool {
         self.sample_rate = buffer_config.sample_rate;
         let corrector = Corrector::new(self.sample_rate, self.params.range.value());
+        // The only place the latency is reported (ADR 0017). It's the same for every range, so
+        // no parameter changes it.
         context.set_latency_samples(corrector.latency() as u32);
         self.publish_latency(&corrector);
         self.corrector = Some(corrector);
@@ -288,35 +294,42 @@ impl Plugin for AutoPitch {
         &mut self,
         buffer: &mut Buffer,
         _aux: &mut AuxiliaryBuffers,
-        context: &mut impl ProcessContext<Self>,
+        _context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
+        self.process_channels(buffer.as_slice());
+        ProcessStatus::Normal
+    }
+}
+
+impl AutoPitch {
+    /// The whole of `process`, on the host's channels. The latency is never reported from here,
+    /// only from `activate` (ADR 0017), and the output doesn't depend on how the host cuts its
+    /// blocks (`host_tests`, ADR 0018).
+    fn process_channels(&mut self, channels: &mut [&mut [f32]]) {
         let Some(mut corrector) = self.corrector.take() else {
-            return ProcessStatus::Normal;
+            return;
         };
         let params = &*self.params;
         let range = params.range.value();
         if corrector.range() != range {
             corrector.set_range(range);
-            context.set_latency_samples(corrector.latency() as u32);
-            self.publish_latency(&corrector);
         }
         let settings = params.settings();
         let shared = &*self.shared;
 
+        let frames = channels.iter().map(|c| c.len()).min().unwrap_or(0);
+        let count = channels.len().min(MAX_CHANNELS);
         let mut input = [0.0; MAX_CHANNELS];
         let (mut wet, mut dry) = ([0.0; MAX_CHANNELS], [0.0; MAX_CHANNELS]);
-        for mut samples in buffer.iter_samples() {
-            let channels = samples.len().min(MAX_CHANNELS);
-            for (c, x) in input[..channels].iter_mut().enumerate() {
-                *x = samples.get_mut(c).copied().unwrap_or(0.0);
+        for i in 0..frames {
+            for (c, x) in input[..count].iter_mut().enumerate() {
+                *x = channels[c][i];
             }
             let formant = 2f32.powf(params.formant.smoothed.next() / 12.0);
             let mix = params.mix.smoothed.next();
-            corrector.process(&input[..channels], &settings, formant, &mut wet, &mut dry);
-            for c in 0..channels {
-                if let Some(sample) = samples.get_mut(c) {
-                    *sample = dry[c] + (wet[c] - dry[c]) * mix;
-                }
+            corrector.process(&input[..count], &settings, formant, &mut wet, &mut dry);
+            for c in 0..count {
+                channels[c][i] = dry[c] + (wet[c] - dry[c]) * mix;
             }
 
             if let Some(reading) = corrector.take_reading() {
@@ -332,7 +345,6 @@ impl Plugin for AutoPitch {
         }
 
         self.corrector = Some(corrector);
-        ProcessStatus::Normal
     }
 }
 

@@ -22,14 +22,17 @@ Check changes to the editor in a host or the standalone, since the tests only co
 - `src/presets.rs`: the factory presets the editor applies (ADR 0011).
 - `src/user_presets.rs`: saving, loading and deleting the user's own presets as JSON files (ADR 0014). Copied unchanged from Open Lo-fi (ADR 0016 there); don't edit it here.
 - `src/lib.rs`: parameters, latency reporting and what the editor reads. `src/editor.rs`: the window.
+- `src/update_check.rs`: the opt-in update notice (ADR 0016). `src/accessibility.rs`: keyboard steps and the contrast checks (ADR 0020). `src/host_tests.rs`: block-size and sample-rate checks (ADR 0018).
+- `au/`: the Audio Unit (ADR 0010) and the AUv3 app (`build-auv3.sh`, ADR 0019), both wrapping the CLAP.
 - `installer/`: the Windows wizard (`windows/`, ADR 0009), the macOS package (`macos/`, ADR 0012) and the Linux packages (`linux/build.sh`: .deb, .rpm and Arch, system-wide, ADR 0015).
 
 ## Rules the code depends on
 
 - **Real-time safe `process`:** the detector, tracker and shifter run on the audio thread (ADR 0005). Allocate every buffer when the sample rate is set, and never lock there. `assert_process_allocs` fails debug builds that allocate in `process`, and `processing_never_allocates` makes the same check in the tests; keep it passing.
-- **The latency is one frame of the range:** the shifter reads up to `period × (1 + formant ratio)` behind the newest sample, which the frame must cover (ADR 0004). Widening the formant range or lowering a range's lowest note means checking that bound. The plugin reports the latency to the host whenever the range changes.
+- **The latency is one frame of the lowest range, for every range:** the shifter reads up to `period × (1 + formant ratio)` behind the newest sample, which the frame must cover (ADR 0004). Widening the formant range or lowering a range's lowest note means checking that bound. The latency is reported only from `activate` and no parameter changes it (ADR 0017, CLAP 1.2); `the_latency_is_the_same_for_every_range` holds it.
+- **The output doesn't depend on the host's block size:** `src/host_tests.rs` runs `process` at block sizes from 1 to 4096 frames and needs them to match exactly (ADR 0018).
 - **A ratio of one passes the voice through:** `ratio_one_passes_the_input_through_after_the_latency` checks it; a change to the grain window or gain must keep it passing.
-- **Saved identities are permanent:** hosts save the parameter `#[id]`s (including the custom notes' `on_1` to `on_12`), the `user-preset` and `advanced_view` persist keys, the `Range`, `Key` and `Scale` variant `#[id]`s, `CLAP_ID`, `VST3_CLASS_ID`, the AU's manufacturer and subtype codes in `au/CMakeLists.txt` (ADR 0010), the installer's `AppId` (ADR 0009), the macOS package identifiers (ADR 0012) and the Linux package names (ADR 0015). Renaming one breaks every saved session or install, so add new ones beside the old ones.
+- **Saved identities are permanent:** hosts save the parameter `#[id]`s (including the custom notes' `on_1` to `on_12`), the `user-preset` and `advanced_view` persist keys, the `Range`, `Key` and `Scale` variant `#[id]`s, `CLAP_ID`, `VST3_CLASS_ID`, the AU's and AUv3's manufacturer and subtype codes and bundle identifiers in `au/CMakeLists.txt` (ADR 0010, ADR 0019), the installer's `AppId` (ADR 0009), the macOS package identifiers (ADR 0012) and the Linux package names (ADR 0015). Renaming one breaks every saved session or install, so add new ones beside the old ones.
 - **GPL-3.0-or-later:** the project's licence (ADR 0002). A new dependency needs a GPL-compatible licence.
 
 ## Pull requests

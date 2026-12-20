@@ -26,8 +26,10 @@ macOS), written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plu
   on Windows, `~/Documents/Hamelatoire/Open Auto Pitch/Presets` on Linux, or
   `~/Library/Audio/Presets/Hamelatoire/Open Auto Pitch/Presets` on macOS. Its Folder button opens the
   folder. See [ADR 0014](docs/adr/0014-user-presets.md).
-- A **Range** for low, middle or high voices, which sets the latency (16 to 40 ms). The plugin
-  reports it to the host, which keeps the voice in time with the other tracks.
+- A **Range** for low, middle or high voices, which sets the lowest note the plugin listens for.
+  The latency is about 40 ms for every range, so changing the range never moves the voice against
+  the other tracks ([ADR 0017](docs/adr/0017-latency-only-from-activate.md)). The plugin reports it
+  to the host, which keeps the voice in time with the other tracks.
 - The note being corrected to, how far off the voice is before and after, and a scrolling graph
   of the last five seconds of the pitch heard and the pitch played over a piano roll of the
   scale.
@@ -38,6 +40,13 @@ macOS), written in Rust with [nice-plug](https://codeberg.org/RustAudio/nice-plu
   [ADR 0013](docs/adr/0013-simple-and-advanced-views.md).
 - Mono or stereo. Drag the corner to resize the window. Drag a knob up or down to turn it, hold
   Shift for fine steps, and double-click to reset it.
+- **From the keyboard:** Tab to a control. The arrows turn a knob (Page Up and Down in bigger
+  steps), and on the scale keyboard they move between keys, with Space or Enter to switch one.
+  Screen readers can't see the plugin window yet ([ADR 0020](docs/adr/0020-accessibility.md)).
+- **Updates**, off by default: turn on **Check for updates** and, at most once a day, the plugin
+  asks GitHub for the latest release and says when there's a newer one. GitHub sees your IP
+  address and the plugin's version. Nothing is downloaded or installed
+  ([ADR 0016](docs/adr/0016-update-notice.md)).
 
 ## How it works
 
@@ -74,6 +83,10 @@ hosts that only load Audio Units. It's the CLAP wrapped with
 on its own. To build it on a Mac, run `./au/build.sh` after
 `cargo xtask bundle-universal auto_pitch --release`. CI checks it with Apple's `auval`.
 
+For hosts that load only AUv3, `./au/build-auv3.sh` (it needs Xcode) builds `AutoPitch AUv3.app`,
+which carries the extension. Put it in `/Applications` and open it once so macOS lists it. See
+[ADR 0019](docs/adr/0019-auv3-through-clap-wrapper.md).
+
 The macOS builds aren't signed, so macOS blocks them at first. After copying them to
 `~/Library/Audio/Plug-Ins/VST3`, `~/Library/Audio/Plug-Ins/CLAP` and
 `~/Library/Audio/Plug-Ins/Components`, clear the quarantine flag with
@@ -88,7 +101,7 @@ cargo run --release --bin auto-pitch-standalone -- --input-device ""
 An empty `--input-device` lists the available inputs. Pass one of the names to correct it. If
 WASAPI complains about the buffer size, pass `--sample-rate` and `--period-size` to match the
 interface, such as `--sample-rate 44100 --period-size 1024`. The standalone can't report its
-latency, so its output is late by the range's latency.
+latency, so its output is about 40 ms late.
 
 ### Installing on Windows with the wizard
 
@@ -114,7 +127,8 @@ It writes the installer to `target/installer/`.
 Download `open-auto-pitch-<version>-macos.pkg` from the
 [latest release](https://github.com/hamelatoire-plugins/open-auto-pitch/releases/latest) and open it.
 Choose **Customize** to untick formats. The plugin (universal: Apple Silicon and Intel) goes to
-`/Library/Audio/Plug-Ins/VST3`, `.../CLAP` and `.../Components` (the Audio Unit),
+`/Library/Audio/Plug-Ins/VST3`, `.../CLAP` and `.../Components` (the Audio Unit), and the AUv3 app to
+`/Applications` (open it once so macOS lists its extension),
 so the installer asks for an administrator password. Open a newer one to update.
 
 The package isn't signed or notarized yet, so macOS refuses to open it at first:
@@ -132,10 +146,10 @@ delete its bundles from the folders above, then forget its receipts:
 
 ```sh
 pkgutil --pkgs | grep com.hamelatoire.open-auto-pitch
-sudo pkgutil --forget com.hamelatoire.open-auto-pitch.vst3   # and .clap, .au
+sudo pkgutil --forget com.hamelatoire.open-auto-pitch.vst3   # and .clap, .au, .auv3
 ```
 
-To build the package yourself on a Mac, bundle the plugin and the Audio Unit as above, then run
+To build the package yourself on a Mac, bundle the plugin and the Audio Units as above, then run
 `./installer/macos/build.sh`. It writes the package to `target/installer/`. See
 [ADR 0012](docs/adr/0012-macos-installer-with-pkgbuild.md).
 
@@ -188,7 +202,7 @@ label to the pull request before merging it:
 
 A merge without one of these labels publishes nothing. The release has the VST3 and CLAP
 bundles for Windows, Linux and macOS attached, the Audio Unit in the macOS zip, the Windows and macOS
-installers, and the Linux packages (.deb, .rpm and Arch). To publish a specific version, push a tag such as `v0.2.0`. See
+installers, `latest.json` for the update notice, and the Linux packages (.deb, .rpm and Arch). To publish a specific version, push a tag such as `v0.2.0`. See
 [ADR 0008](docs/adr/0008-release-label-on-the-pull-request.md).
 
 After a release, run `/update-website` in Claude Code. The skill in
